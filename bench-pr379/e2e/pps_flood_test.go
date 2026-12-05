@@ -119,7 +119,7 @@ func TestPPSFlood(t *testing.T) {
 	var firstErr atomic.Value
 	clients := make([]*kcp.UDPSession, nsess)
 	for i := range clients {
-		c, err := kcp.DialWithOptions(raddr, nil, 0, 0)
+		c, err := ppsDial(raddr)
 		if err != nil {
 			t.Fatal(err)
 		}

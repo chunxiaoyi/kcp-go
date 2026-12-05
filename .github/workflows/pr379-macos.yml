@@ -30,7 +30,7 @@ jobs:
         runner: [macos-15, macos-15-intel]
         client_br: [master, same]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 100
+    timeout-minutes: 170
     env:
       H: ${{ github.workspace }}/bench-pr379
     steps:
@@ -58,7 +58,7 @@ jobs:
           mkdir -p bin
           go version | tee results/go_version.txt
           for t in master pr; do
-            cp e2e/pps_flood_test.go src/$t/
+            cp e2e/*.go src/$t/
             cp -R c10k src/$t/c10k
           done
           build() { # name srcdir tags
@@ -67,8 +67,16 @@ jobs:
               && go build $3 -o ../../bin/c10k-cli-$1 ./c10k/client)
           }
           build master master ""
-          build pr pr ""
-          build prmmsg pr "-tags experimental_darwin_mmsg"
+          build pr pr "-tags kcppr"
+          build prmmsg pr "-tags kcppr,experimental_darwin_mmsg"
+          # connected-socket client variants (PR only): same server as pr / prmmsg,
+          # client binary name ending in "conn" turns on the connected dial.
+          cp bin/c10k-srv-pr bin/c10k-srv-prconn
+          cp bin/c10k-cli-pr bin/c10k-cli-prconn
+          cp bin/c10k-srv-prmmsg bin/c10k-srv-prmmsgconn
+          cp bin/c10k-cli-prmmsg bin/c10k-cli-prmmsgconn
+          cp bin/e2e-pr.test bin/e2e-prconn.test
+          cp bin/e2e-prmmsg.test bin/e2e-prmmsgconn.test
           (cd micro && go test -c -o ../bin/micro-default.test . && go test -c -tags experimental_darwin_mmsg -o ../bin/micro-mmsg.test .)
           ls -la bin
 
@@ -83,8 +91,9 @@ jobs:
           cd "$H"
           ncpu=$(sysctl -n hw.ncpu)
           srv=$((ncpu / 2)); [ $srv -lt 1 ] && srv=1
+          if [ "${{ matrix.client_br }}" = same ]; then br="master pr prmmsg prconn prmmsgconn"; else br="master pr prmmsg"; fi
           TIERS="${{ github.event.inputs.tiers || '64 1000 5000 10000' }}" REPS=${{ github.event.inputs.reps || '3' }} \
-          BRANCHES="master pr prmmsg" CLIENT_BR=${{ matrix.client_br }} NCLI=4 \
+          BRANCHES="$br" CLIENT_BR=${{ matrix.client_br }} NCLI=4 \
           SRV_CPUS=0 CLI_CPUS=0 SRV_PROCS=$srv CLI_PROCS=1 PROFILE_TIERS="64 10000" \
             sh scripts/run_c10k.sh
 

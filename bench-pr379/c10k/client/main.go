@@ -50,6 +50,8 @@ func main() {
 	spread := flag.Duration("spread", 2*time.Second, "spread the dials over this long")
 	prof := flag.String("cpuprofile", "", "write a CPU profile for the measured window")
 	id := flag.Int("id", 0, "client id")
+	// Binaries named *conn default to the connected-socket dial (PR #379 only).
+	connectedDial := flag.Bool("connected", strings.HasSuffix(os.Args[0], "conn"), "dial with a connected UDP socket + xlib-go connected adapter + NewConn4(ownConn=true)")
 	flag.Parse()
 	if *msgSize < 8 {
 		*msgSize = 8
@@ -70,8 +72,17 @@ func main() {
 
 	var wg sync.WaitGroup
 	for i := 0; i < *n; i++ {
-		c, err := kcp.DialWithOptions(*addr, nil, 0, 0)
+		var c *kcp.UDPSession
+		var err error
+		if *connectedDial {
+			c, err = dialConnected(*addr)
+		} else {
+			c, err = kcp.DialWithOptions(*addr, nil, 0, 0)
+		}
 		if err != nil {
+			if dialErrs.Load() == 0 {
+				log.Printf("dial: %v", err)
+			}
 			dialErrs.Add(1)
 			continue
 		}
@@ -119,8 +130,8 @@ func main() {
 	var hp stats.HeapPeak
 	go hp.Run()
 	pin.Pin(cpuList)
-	fmt.Printf("CONNECTED id=%d pid=%d sessions=%d dial_errs=%d gomaxprocs=%d affinity=%s\n",
-		*id, os.Getpid(), connected.Load(), dialErrs.Load(), runtime.GOMAXPROCS(0), pin.Self())
+	fmt.Printf("CONNECTED connected_dial=%v id=%d pid=%d sessions=%d dial_errs=%d gomaxprocs=%d affinity=%s\n",
+		*connectedDial, *id, os.Getpid(), connected.Load(), dialErrs.Load(), runtime.GOMAXPROCS(0), pin.Self())
 
 	sig := make(chan os.Signal, 4)
 	signal.Notify(sig, syscall.SIGUSR1, syscall.SIGUSR2, syscall.SIGTERM, syscall.SIGINT)

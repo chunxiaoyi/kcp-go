@@ -4,7 +4,10 @@
 # falls back to per-packet syscalls), prmmsg (-tags experimental_darwin_mmsg:
 # recvmsg_x/sendmsg_x). Usage: sh scripts/run_mac_bench.sh <e2e runs>
 RUNS=${1:-6}
-BRANCHES=${BRANCHES:-"master pr prmmsg"}
+BRANCHES=${BRANCHES:-"master pr prmmsg prconn prmmsgconn"}
+# *conn: PR client sessions dialed over a connected UDP socket (xlib-go
+# connected adapter + NewConn4 ownConn=true); the listener side is unchanged.
+conn() { case $1 in *conn) echo 1;; *) echo 0;; esac; }
 ROOT=$(pwd)
 OUT=$ROOT/results
 mkdir -p "$OUT"
@@ -33,7 +36,7 @@ while [ $r -le "$RUNS" ]; do
     set -- $c
     if [ $((r % 2)) = 1 ]; then order="$BRANCHES"; else order=$(echo $BRANCHES | awk '{for(i=NF;i>0;i--) printf "%s ", $i}'); fi
     for b in $order; do
-      out=$(KCP_PPS=1 KCP_PPS_MODE=$1 KCP_PPS_SESSIONS=$2 KCP_PPS_LISTEN=$3 KCP_PPS_DUR=5s \
+      out=$(KCP_PPS_CONNECTED=$(conn $b) KCP_PPS=1 KCP_PPS_MODE=$1 KCP_PPS_SESSIONS=$2 KCP_PPS_LISTEN=$3 KCP_PPS_DUR=5s \
         "$ROOT/bin/e2e-$b.test" -test.run TestPPSFlood -test.v -test.timeout 5m 2>&1)
       line=$(echo "$out" | grep "PPS ")
       echo "$out" | grep "PPSERR" | sed "s/^/branch=$b run=$r mode=$1 sessions=$2 /" >> e2e_errors.txt
@@ -49,7 +52,7 @@ echo "== e2e GOGC=20"
 r=1
 while [ $r -le "$RUNS" ]; do
   for b in $BRANCHES; do
-    line=$(GOGC=20 KCP_PPS=1 KCP_PPS_MODE=echo KCP_PPS_SESSIONS=64 KCP_PPS_DUR=5s \
+    line=$(KCP_PPS_CONNECTED=$(conn $b) GOGC=20 KCP_PPS=1 KCP_PPS_MODE=echo KCP_PPS_SESSIONS=64 KCP_PPS_DUR=5s \
       "$ROOT/bin/e2e-$b.test" -test.run TestPPSFlood -test.v -test.timeout 5m 2>&1 | grep "PPS ")
     echo "branch=$b run=$r ${line#*PPS }" | tee -a e2e_gogc20_raw.txt
   done
