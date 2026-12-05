@@ -1,0 +1,106 @@
+name: pr379-macos
+
+# kcp-go master vs PR #379 on GitHub's macOS runners: micro ReadBatch/WriteBatch,
+# e2e echo/sink, and the C10K server/client split. Three builds alternate in
+# the same job: master, pr (default build; xlib-go batch is unsupported on
+# darwin so it uses per-packet syscalls), prmmsg (-tags experimental_darwin_mmsg,
+# recvmsg_x/sendmsg_x).
+on:
+  push:
+    paths:
+      - '.github/workflows/pr379-macos.yml'
+      - 'bench-pr379/**'
+  workflow_dispatch:
+    inputs:
+      reps:
+        description: "C10K repetitions per tier/mode"
+        default: "3"
+      tiers:
+        description: "C10K total sessions"
+        default: "64 1000 5000 10000"
+      runs:
+        description: "e2e rounds"
+        default: "6"
+
+jobs:
+  bench:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+        client_br: [master, same]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 100
+    env:
+      H: ${{ github.workspace }}/bench-pr379
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.2"
+          cache: false
+
+      - name: Fetch kcp-go master and PR #379
+        run: |
+          cd "$H"
+          git clone -q https://github.com/xtaci/kcp-go upstream
+          cd upstream
+          git fetch -q origin pull/379/head:pr379
+          mkdir -p ../src/master ../src/pr ../results
+          git archive master | tar -x -C ../src/master
+          git archive pr379 | tar -x -C ../src/pr
+          { echo "master $(git rev-parse master)"; echo "pr379  $(git rev-parse pr379)"; } | tee ../results/revisions.txt
+
+      - name: Build
+        run: |
+          cd "$H"
+          mkdir -p bin
+          go version | tee results/go_version.txt
+          for t in master pr; do
+            cp e2e/pps_flood_test.go src/$t/
+            cp -R c10k src/$t/c10k
+          done
+          build() { # name srcdir tags
+            (cd src/$2 && go test -c $3 -o ../../bin/e2e-$1.test . \
+              && go build $3 -o ../../bin/c10k-srv-$1 ./c10k/server \
+              && go build $3 -o ../../bin/c10k-cli-$1 ./c10k/client)
+          }
+          build master master ""
+          build pr pr ""
+          build prmmsg pr "-tags experimental_darwin_mmsg"
+          (cd micro && go test -c -o ../bin/micro-default.test . && go test -c -tags experimental_darwin_mmsg -o ../bin/micro-mmsg.test .)
+          ls -la bin
+
+      - name: micro + e2e
+        if: matrix.client_br == 'master'
+        run: |
+          cd "$H"
+          sh scripts/run_mac_bench.sh ${{ github.event.inputs.runs || '6' }}
+
+      - name: C10K
+        run: |
+          cd "$H"
+          ncpu=$(sysctl -n hw.ncpu)
+          srv=$((ncpu / 2)); [ $srv -lt 1 ] && srv=1
+          TIERS="${{ github.event.inputs.tiers || '64 1000 5000 10000' }}" REPS=${{ github.event.inputs.reps || '3' }} \
+          BRANCHES="master pr prmmsg" CLIENT_BR=${{ matrix.client_br }} NCLI=4 \
+          SRV_CPUS=0 CLI_CPUS=0 SRV_PROCS=$srv CLI_PROCS=1 PROFILE_TIERS="64 10000" \
+            sh scripts/run_c10k.sh
+
+      - name: pprof top
+        if: always()
+        run: |
+          cd "$H"
+          for f in results/c10k/prof/*.prof; do
+            [ -s "$f" ] || continue
+            b=$(basename $f .prof); kind=${b%%-*}; rest=${b#*-}; br=${rest%-*}
+            echo "== pprof $b"
+            go tool pprof -top -nodecount=40 bin/c10k-$kind-$br $f 2>&1 | head -55
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-${{ matrix.runner }}-${{ matrix.client_br }}
+          path: bench-pr379/results/
