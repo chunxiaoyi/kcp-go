@@ -1,7 +1,7 @@
 github.com/puzpuzpuz/xsync/v4 v4.5.1 h1:now61jd6fUQeohOXOb5+lXwyc8CXSCN4Y43RTITVq30=
 github.com/puzpuzpuz/xsync/v4 v4.5.1/go.mod h1:VJDmTCJMBt8igNxnkQd86r+8KUeN1quSfNKu5bLYFQo=
-github.com/rbqvq/xlib-go v0.0.0-20261205121323-b30efe4e1a6b h1:FN/uIoTXfZeL2XQ3pDoxq3VjaBEbgeJN11sYrozug0s=
-github.com/rbqvq/xlib-go v0.0.0-20261205121323-b30efe4e1a6b/go.mod h1:5J4vrn7sMuGy9N/uhR1R4Ig0VhyVHss0pdnyzDIKGKo=
+github.com/rbqvq/xlib-go v0.0.0-20261206043749-3ae4c09b7a65 h1:zDw6hPZdxZiNLO0XHsa/cHGAufq2oI5nrFoCkqvXjuk=
+github.com/rbqvq/xlib-go v0.0.0-20261206043749-3ae4c09b7a65/go.mod h1:5J4vrn7sMuGy9N/uhR1R4Ig0VhyVHss0pdnyzDIKGKo=
 golang.org/x/net v0.63.0 h1:HCoTmNh9EpD1PpK8gBNFY4gcTY4N+KQEO8ylfIKqFJ0=
 golang.org/x/net v0.63.0/go.mod h1:15JLg3IX1bLjHK264EZQEbIpTiR/KVLuo9CTRWd0pig=
 golang.org/x/sys v0.50.0 h1:dkKZEFTEKaLr1sjhs0WiKqoi8Jj5nHbS3Njmx1UoMJs=

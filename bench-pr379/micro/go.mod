@@ -12,4 +12,4 @@ require (
 	golang.org/x/sys v0.50.0 // indirect
 )
 
-replace github.com/xtaci/xlib-go => github.com/rbqvq/xlib-go v0.0.0-20261205121323-b30efe4e1a6b
+replace github.com/xtaci/xlib-go => github.com/rbqvq/xlib-go v0.0.0-20261206043749-3ae4c09b7a65
