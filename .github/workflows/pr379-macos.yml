@@ -5,6 +5,8 @@ name: pr379-macos
 # the same job: master, pr (default build; xlib-go batch is unsupported on
 # darwin so it uses per-packet syscalls), prmmsg (-tags experimental_darwin_mmsg,
 # recvmsg_x/sendmsg_x).
+# Rerun 2026-12-06 (lean): PR head with xlib-go 3ae4c09; one job per runner,
+# micro + e2e + C10K (1k/10k sessions, client same as server, 4 builds).
 on:
   push:
     paths:
@@ -17,7 +19,7 @@ on:
         default: "3"
       tiers:
         description: "C10K total sessions"
-        default: "64 1000 5000 10000"
+        default: "1000 10000"
       runs:
         description: "e2e rounds"
         default: "6"
@@ -28,9 +30,9 @@ jobs:
       fail-fast: false
       matrix:
         runner: [macos-15, macos-15-intel]
-        client_br: [master, same]
+        client_br: [same]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 170
+    timeout-minutes: 90
     env:
       H: ${{ github.workspace }}/bench-pr379
     steps:
@@ -81,7 +83,6 @@ jobs:
           ls -la bin
 
       - name: micro + e2e
-        if: matrix.client_br == 'master'
         run: |
           cd "$H"
           sh scripts/run_mac_bench.sh ${{ github.event.inputs.runs || '6' }}
@@ -91,10 +92,10 @@ jobs:
           cd "$H"
           ncpu=$(sysctl -n hw.ncpu)
           srv=$((ncpu / 2)); [ $srv -lt 1 ] && srv=1
-          if [ "${{ matrix.client_br }}" = same ]; then br="master pr prmmsg prconn prmmsgconn"; else br="master pr prmmsg"; fi
-          TIERS="${{ github.event.inputs.tiers || '64 1000 5000 10000' }}" REPS=${{ github.event.inputs.reps || '3' }} \
+          br="master pr prmmsg prmmsgconn"
+          TIERS="${{ github.event.inputs.tiers || '1000 10000' }}" REPS=${{ github.event.inputs.reps || '3' }} \
           BRANCHES="$br" CLIENT_BR=${{ matrix.client_br }} NCLI=4 \
-          SRV_CPUS=0 CLI_CPUS=0 SRV_PROCS=$srv CLI_PROCS=1 PROFILE_TIERS="64 10000" \
+          SRV_CPUS=0 CLI_CPUS=0 SRV_PROCS=$srv CLI_PROCS=1 PROFILE_TIERS=" " \
             sh scripts/run_c10k.sh
 
       - name: pprof top

@@ -7,7 +7,7 @@ name: pr379-netbsd
 #          GOGC=20; once with the default ifq.maxlen and once with 4096.
 #   c10k : separate pinned server / 4 client processes, 64/1k/5k/10k sessions,
 #          ktrace census of packets per syscall; client built from the same
-#          branch as the server ("same") or always master ("master").
+#          branch as the server ("same"). Kept lean: 64/1k/10k only, no pprof.
 on:
   push:
     paths:
@@ -74,9 +74,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        client_br: [same, master]
+        client_br: [same]
     runs-on: ubuntu-latest
-    timeout-minutes: 170
+    timeout-minutes: 120
     env:
       H: ${{ github.workspace }}/bench-pr379
     steps:
@@ -118,7 +118,7 @@ jobs:
           mem: 8192
           run: |
             cd bench-pr379
-            TIERS="64 1000 5000 10000" REPS=3 IFQ_MAXLEN=4096 CLIENT_BR=${{ matrix.client_br }} \
+            TIERS="64 1000 10000" REPS=3 PROFILE_TIERS=" " IFQ_MAXLEN=4096 CLIENT_BR=${{ matrix.client_br }} \
             SRV_CPUS=0,1 CLI_CPUS=2,3 SRV_PROCS=2 CLI_PROCS=2 FORCE_TSC=1 \
               sh scripts/run_c10k.sh
 
